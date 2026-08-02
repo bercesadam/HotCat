@@ -1,0 +1,3 @@
+[submodule "KetCat"]
+	path = KetCat
+	url = https://github.com/bercesadam/KetCat.git
