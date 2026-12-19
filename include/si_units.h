@@ -240,76 +240,73 @@ namespace HotCat
     // User-Defined Literals (UDLs)
     // ============================================================================
 
-    namespace literals
-    {
-        /// @brief User-Defined Literal for Length in meters (m).
-        constexpr Length operator"" _m(long double Val) { return Length(static_cast<real_t>(Val)); }
-        constexpr Length operator"" _m(unsigned long long Val) { return Length(static_cast<real_t>(Val)); }
+    /// @brief User-Defined Literal for Length in meters (m).
+    constexpr Length operator""_m(long double Val) { return Length(static_cast<real_t>(Val)); }
+    constexpr Length operator""_m(unsigned long long Val) { return Length(static_cast<real_t>(Val)); }
 
-        /// @brief User-Defined Literal for Length in centimeters (cm).
-        constexpr Length operator"" _cm(long double Val) { return Length(static_cast<real_t>(Val * 1e-2)); }
-        constexpr Length operator"" _cm(unsigned long long Val) { return Length(static_cast<real_t>(Val) * 1e-2); }
+    /// @brief User-Defined Literal for Length in centimeters (cm).
+    constexpr Length operator""_cm(long double Val) { return Length(static_cast<real_t>(Val * 1e-2)); }
+    constexpr Length operator""_cm(unsigned long long Val) { return Length(static_cast<real_t>(Val) * 1e-2); }
 
-        /// @brief User-Defined Literal for Length in millimeters (mm).
-        constexpr Length operator"" _mm(long double Val) { return Length(static_cast<real_t>(Val * 1e-3)); }
-        constexpr Length operator"" _mm(unsigned long long Val) { return Length(static_cast<real_t>(Val) * 1e-3); }
+    /// @brief User-Defined Literal for Length in millimeters (mm).
+    constexpr Length operator""_mm(long double Val) { return Length(static_cast<real_t>(Val * 1e-3)); }
+    constexpr Length operator""_mm(unsigned long long Val) { return Length(static_cast<real_t>(Val) * 1e-3); }
 
-        /// @brief User-Defined Literal for Area in square meters (m²).
-        constexpr Area operator"" _m2(long double Val) { return Area(static_cast<real_t>(Val)); }
+    /// @brief User-Defined Literal for Area in square meters (m²).
+    constexpr Area operator""_m2(long double Val) { return Area(static_cast<real_t>(Val)); }
 
-        /// @brief User-Defined Literal for Volume in cubic meters (m³).
-        constexpr Volume operator"" _m3(long double Val) { return Volume(static_cast<real_t>(Val)); }
+    /// @brief User-Defined Literal for Volume in cubic meters (m³).
+    constexpr Volume operator""_m3(long double Val) { return Volume(static_cast<real_t>(Val)); }
 
-        /// @brief User-Defined Literal for Volume in cubic centimeters (cm³).
-        constexpr Volume operator"" _cm3(long double Val) { return Volume(static_cast<real_t>(Val * 1e-6)); }
-        constexpr Volume operator"" _cm3(unsigned long long Val) { return Volume(static_cast<real_t>(Val) * 1e-6); }
+    /// @brief User-Defined Literal for Volume in cubic centimeters (cm³).
+    constexpr Volume operator""_cm3(long double Val) { return Volume(static_cast<real_t>(Val * 1e-6)); }
+    constexpr Volume operator""_cm3(unsigned long long Val) { return Volume(static_cast<real_t>(Val) * 1e-6); }
 
-        /// @brief User-Defined Literal for Mass in kilograms (kg).
-        constexpr Mass operator"" _kg(long double Val) { return Mass(static_cast<real_t>(Val)); }
-        constexpr Mass operator"" _kg(unsigned long long Val) { return Mass(static_cast<real_t>(Val)); }
+    /// @brief User-Defined Literal for Mass in kilograms (kg).
+    constexpr Mass operator""_kg(long double Val) { return Mass(static_cast<real_t>(Val)); }
+    constexpr Mass operator""_kg(unsigned long long Val) { return Mass(static_cast<real_t>(Val)); }
 
-        /// @brief User-Defined Literal for Mass in grams (g).
-        constexpr Mass operator"" _g(long double Val) { return Mass(static_cast<real_t>(Val * 1e-3)); }
-        constexpr Mass operator"" _g(unsigned long long Val) { return Mass(static_cast<real_t>(Val) * 1e-3); }
+    /// @brief User-Defined Literal for Mass in grams (g).
+    constexpr Mass operator""_g(long double Val) { return Mass(static_cast<real_t>(Val * 1e-3)); }
+    constexpr Mass operator""_g(unsigned long long Val) { return Mass(static_cast<real_t>(Val) * 1e-3); }
 
-        /// @brief User-Defined Literal for Time in seconds (s).
-        constexpr Time operator"" _s(long double Val) { return Time(static_cast<real_t>(Val)); }
-        constexpr Time operator"" _s(unsigned long long Val) { return Time(static_cast<real_t>(Val)); }
+    /// @brief User-Defined Literal for Time in seconds (s).
+    constexpr Time operator""_s(long double Val) { return Time(static_cast<real_t>(Val)); }
+    constexpr Time operator""_s(unsigned long long Val) { return Time(static_cast<real_t>(Val)); }
 
-        /// @brief User-Defined Literal for Time in milliseconds (ms).
-        constexpr Time operator"" _ms(long double Val) { return Time(static_cast<real_t>(Val * 1e-3)); }
-        constexpr Time operator"" _ms(unsigned long long Val) { return Time(static_cast<real_t>(Val) * 1e-3); }
+    /// @brief User-Defined Literal for Time in milliseconds (ms).
+    constexpr Time operator""_ms(long double Val) { return Time(static_cast<real_t>(Val * 1e-3)); }
+    constexpr Time operator""_ms(unsigned long long Val) { return Time(static_cast<real_t>(Val) * 1e-3); }
 
-        /// @brief User-Defined Literal for Temperature in Kelvin (K).
-        constexpr Temperature operator"" _K(long double Val) { return Temperature(static_cast<real_t>(Val)); }
-        constexpr Temperature operator"" _K(unsigned long long Val) { return Temperature(static_cast<real_t>(Val)); }
+    /// @brief User-Defined Literal for Temperature in Kelvin (K).
+    constexpr Temperature operator""_K(long double Val) { return Temperature(static_cast<real_t>(Val)); }
+    constexpr Temperature operator""_K(unsigned long long Val) { return Temperature(static_cast<real_t>(Val)); }
 
-        /// @brief User-Defined Literal for Temperature converting Degrees Celsius (°C) to Kelvin (K).
-        constexpr Temperature operator"" _degC(long double Val) { return Temperature(static_cast<real_t>(Val + 273.15)); }
+    /// @brief User-Defined Literal for Temperature converting Degrees Celsius (°C) to Kelvin (K).
+    constexpr Temperature operator""_degC(long double Val) { return Temperature(static_cast<real_t>(Val + 273.15)); }
 
-        /// @brief User-Defined Literal for Power in Watts (W).
-        constexpr Power operator"" _W(long double Val) { return Power(static_cast<real_t>(Val)); }
-        constexpr Power operator"" _W(unsigned long long Val) { return Power(static_cast<real_t>(Val)); }
+    /// @brief User-Defined Literal for Power in Watts (W).
+    constexpr Power operator""_W(long double Val) { return Power(static_cast<real_t>(Val)); }
+    constexpr Power operator""_W(unsigned long long Val) { return Power(static_cast<real_t>(Val)); }
 
-        /// @brief User-Defined Literal for Heat Flux in W/m².
-        constexpr HeatFlux operator"" _W_per_m2(long double Val) { return HeatFlux(static_cast<real_t>(Val)); }
+    /// @brief User-Defined Literal for Heat Flux in W/m².
+    constexpr HeatFlux operator""_W_per_m2(long double Val) { return HeatFlux(static_cast<real_t>(Val)); }
 
-        /// @brief User-Defined Literal for Heat Flux in W/cm².
-        constexpr HeatFlux operator"" _W_per_cm2(long double Val) { return HeatFlux(static_cast<real_t>(Val * 1e4)); }
+    /// @brief User-Defined Literal for Heat Flux in W/cm².
+    constexpr HeatFlux operator""_W_per_cm2(long double Val) { return HeatFlux(static_cast<real_t>(Val * 1e4)); }
 
-        /// @brief User-Defined Literal for Density in kg/m³.
-        constexpr Density operator"" _kg_per_m3(long double Val) { return Density(static_cast<real_t>(Val)); }
+    /// @brief User-Defined Literal for Density in kg/m³.
+    constexpr Density operator""_kg_per_m3(long double Val) { return Density(static_cast<real_t>(Val)); }
 
-        /// @brief User-Defined Literal for Density in g/cm³.
-        constexpr Density operator"" _g_per_cm3(long double Val) { return Density(static_cast<real_t>(Val * 1000.0)); }
+    /// @brief User-Defined Literal for Density in g/cm³.
+    constexpr Density operator""_g_per_cm3(long double Val) { return Density(static_cast<real_t>(Val * 1000.0)); }
 
-        /// @brief User-Defined Literal for Thermal Conductivity in W/(m·K).
-        constexpr ThermalConductivity operator"" _W_per_mK(long double Val) { return ThermalConductivity(static_cast<real_t>(Val)); }
+    /// @brief User-Defined Literal for Thermal Conductivity in W/(m·K).
+    constexpr ThermalConductivity operator""_W_per_mK(long double Val) { return ThermalConductivity(static_cast<real_t>(Val)); }
 
-        /// @brief User-Defined Literal for Specific Heat Capacity in kJ/(kg·K).
-        constexpr SpecificHeatCapacity operator"" _kJ_per_kgK(long double Val) { return SpecificHeatCapacity(static_cast<real_t>(Val * 1000.0)); }
+    /// @brief User-Defined Literal for Specific Heat Capacity in kJ/(kg·K).
+    constexpr SpecificHeatCapacity operator""_kJ_per_kgK(long double Val) { return SpecificHeatCapacity(static_cast<real_t>(Val * 1000.0)); }
 
-    } // namespace literals
 } // namespace HotCat
 
 // ============================================================================

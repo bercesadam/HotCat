@@ -17,7 +17,7 @@ file(GLOB_RECURSE ALL_SOURCES CONFIGURE_DEPENDS
 # ----------------------------
 if (MSVC)
     add_compile_options(
-        /O2 /W4 /permissive- /arch:AVX2 /GL /Gy /Gw
+        /W4 /permissive- /arch:AVX2 /GL /Gy /Gw
         /fp:fast /Oi /Ot /Ob3 /Oy /GF /Gm-
         /EHsc- /GR- /MP 
     )
@@ -71,8 +71,7 @@ foreach(SRC_FILE ${ALL_SOURCES})
     target_include_directories(${EXE_NAME}
         PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/KetCat
-        ${CMAKE_CURRENT_SOURCE_DIR}/config
+        ${CMAKE_CURRENT_SOURCE_DIR}/extern/ketcat/include
     )
 
     target_link_libraries(${EXE_NAME}
