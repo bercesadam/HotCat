@@ -136,9 +136,7 @@ namespace SI
 
             [[nodiscard]] constexpr real_t value() const { return m_Value; }
 
-            constexpr operator real_t() const
-                requires std::is_same_v<Dim, DimDimensionless>
-            {
+            constexpr explicit(!std::is_same_v<Dim, DimDimensionless>) operator real_t() const {
                 return m_Value;
             }
 
