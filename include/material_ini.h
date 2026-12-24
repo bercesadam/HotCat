@@ -39,13 +39,15 @@ namespace HotCat
                 std::string value = line.substr(eqPos + 1);
                 trim(key); trim(value);
 
-                if (key == "id") currentMat.id = std::stoi(value);
-                else if (key == "name") currentMat.name = value;
-                else if (key == "class") currentMat.matClass = (value == "gas" ? MaterialClass::Gas : MaterialClass::SolidOrLiquid);
-                else if (key == "pressure") currentMat.pressure = std::stod(value);
-                else if (key == "lambda") currentMat.lambda = std::stod(value);
-                else if (key == "density") currentMat.density = std::stod(value);
-                else if (key == "c") currentMat.c = std::stod(value);
+                if (key == "id") currentMat.m_Id = static_cast<material_id_t>(std::stoi(value));
+                else if (key == "name") currentMat.m_Name = value;
+                else if (key == "state") currentMat.m_MatState =
+                    (value == "gas" ? MaterialState::Gas :
+                    (value == "liquid" ? MaterialState::Liquid : MaterialState::Solid));
+                else if (key == "pressure") currentMat.m_Pressure = static_cast<SI::Pressure>(std::stod(value));
+                else if (key == "lambda") currentMat.m_Lambda = static_cast<SI::ThermalConductivity>(std::stod(value));
+                else if (key == "density") currentMat.m_Density = static_cast<SI::Density>(std::stod(value));
+                else if (key == "c") currentMat.m_C = static_cast<SI::SpecificHeatCapacity>(std::stod(value));
             }
         }
         if (inSection)
