@@ -30,7 +30,7 @@ namespace HotCat
         const std::vector<Material>& m_Materials;
 
         /// @brief Reference temperature used for gas density correction [K].
-        static constexpr double T0 = 293.15;
+        static constexpr SI::Temperature T0 = SI::Temperature(293.15);
 
         /// @brief Finds a material by its unique identifier.
         ///
@@ -38,10 +38,10 @@ namespace HotCat
         ///
         /// @return Pointer to the matching material, or nullptr if not found.
         ///
-        [[nodiscard]] const Material* FindMaterial(int MaterialId) const noexcept
+        [[nodiscard]] const Material* findMaterial(material_id_t MaterialId) const noexcept
         {
             auto It = std::find_if(m_Materials.begin(), m_Materials.end(),
-                [MaterialId](const Material& Material) { return Material.id == MaterialId; });
+                [MaterialId](const Material& Material) { return Material.m_Id == MaterialId; });
 
             return (It != m_Materials.end()) ? &(*It) : nullptr;
         }
@@ -73,56 +73,35 @@ namespace HotCat
         /// @return Pair containing thermal conductivity [W/(m*K)]
         ///         and volumetric heat capacity [J/(m^3*K)].
         ///
-        [[nodiscard]] std::pair<double, double> GetThermalProps(
-            int MaterialId, double TemperatureK) const noexcept
+        [[nodiscard]] std::pair<SI::ThermalConductivity, SI::VolumetricHeatCapacity> getThermalProps
+            (material_id_t MaterialId, SI::Temperature TemperatureK) const noexcept
         {
-            const Material* Mat = FindMaterial(MaterialId);
+            const Material* Mat = findMaterial(MaterialId);
 
-            if (!Mat || Mat->lambda <= 0.0 ||
-                Mat->density <= 0.0 || Mat->c <= 0.0)
+			// Return zero properties for vacuum or invalid materials/non-positive properties.
+            if (!Mat ||
+                Mat->m_Lambda <= SI::ThermalConductivity(0.0) ||
+                Mat->m_Density <= SI::Density(0.0) ||
+                Mat->m_C <= SI::SpecificHeatCapacity(0.0))
             {
-                return { 0.0, 0.0 };
+                return { SI::ThermalConductivity(0.0),
+                         SI::VolumetricHeatCapacity(0.0) };
             }
 
-            double Rho = Mat->density;
+			// Get the density of the material
+            SI::Density Rho = Mat->m_Density;
 
+			// For gases, apply the ideal gas law correction to density based on temperature.
             if (Mat->isGas())
             {
-                const double SafeT = std::max(TemperatureK, 1.0);
-                Rho *= (T0 / SafeT);
+                const SI::Temperature SafeT = std::max(TemperatureK, SI::Temperature(1.0));
+				const real_t IdealGasDensityFactor = T0 / SafeT;
+                Rho = Rho * IdealGasDensityFactor;
             }
 
-            const double RhoC = Rho * Mat->c;
+            const SI::VolumetricHeatCapacity RhoC = Rho * Mat->m_C;
 
-            return { Mat->lambda, RhoC };
-        }
-
-        /// @brief Calculates the harmonic mean of two thermal conductivities.
-        ///
-        /// The harmonic mean is used to determine the effective thermal
-        /// conductivity at the interface between two adjacent cells.
-        ///
-        /// @f[
-        /// \lambda_{ij} =
-        /// \frac{2\lambda_i\lambda_j}{\lambda_i+\lambda_j}
-        /// @f]
-        ///
-        /// Returns zero if either conductivity is non-positive.
-        ///
-        /// @param LambdaA Thermal conductivity of the first material [W/(m*K)].
-        /// @param LambdaB Thermal conductivity of the second material [W/(m*K)].
-        ///
-        /// @return Harmonic mean of the two thermal conductivities.
-        ///
-        [[nodiscard]] static double HarmonicLambda(
-            double LambdaA, double LambdaB) noexcept
-        {
-            if (LambdaA <= 0.0 || LambdaB <= 0.0)
-            {
-                return 0.0;
-            }
-
-            return (2.0 * LambdaA * LambdaB) / (LambdaA + LambdaB);
+            return { Mat->m_Lambda, RhoC };
         }
 
     public:
@@ -188,12 +167,13 @@ namespace HotCat
             five_band_matrix_t<GridSize>& L,
             const HeatField2D<GridSize>& CurrentTemperatureState) const
         {
-            const double H = m_Grid.getCellSize();
-            const double InvH2 = 1.0 / (H * H);
-            const natural_t TotalNodes = GridSize * GridSize;
+            const natural_t TotalCells = GridSize * GridSize;
 
+            const SI::Length H = static_cast<SI::Length>(m_Grid.getCellSize());
+            const SI::Reciprocal<SI::Area> InvArea = SI::reciprocal(H * H);
+            
             /// Initialize all matrix diagonals before constructing the operator.
-            for (natural_t Idx = 0; Idx < TotalNodes; ++Idx)
+            for (natural_t Idx = 0; Idx < TotalCells; ++Idx)
             {
                 L[MAINDIAGONAL][Idx] = complex_t::zero();
                 L[SUBDIAGONAL][Idx] = complex_t::zero();
@@ -202,44 +182,58 @@ namespace HotCat
                 L[UPPER_FAR][Idx] = complex_t::zero();
             }
 
-            std::vector<double> Lambda(TotalNodes, 0.0);
-            std::vector<double> RhoC(TotalNodes, 0.0);
+            std::vector<SI::ThermalConductivity> Lambda(TotalCells, SI::ThermalConductivity(0.0));
+            std::vector<SI::VolumetricHeatCapacity> RhoC(TotalCells, SI::VolumetricHeatCapacity(0.0));
 
-            /// Evaluate the thermal properties of every grid cell.
-            for (natural_t Idx = 0; Idx < TotalNodes; ++Idx)
+            /// Collect the thermal properties of every grid cell
+            for (natural_t Idx = 0; Idx < TotalCells; Idx++)
             {
-                const int MaterialId = m_Grid.getMaterialId(Idx);
-                const double TemperatureK = CurrentTemperatureState[Idx].re;
+                const material_id_t MaterialId = m_Grid.getMaterialId(Idx);
+                const SI::Temperature Temperature = static_cast<SI::Temperature>(CurrentTemperatureState[Idx].re);
 
-                auto [LambdaValue, RhoCValue] =
-                    GetThermalProps(MaterialId, TemperatureK);
+                auto [LambdaValue, RhoCValue] = getThermalProps(MaterialId, Temperature);
 
                 Lambda[Idx] = LambdaValue;
                 RhoC[Idx] = RhoCValue;
             }
 
-            for (natural_t Y = 0; Y < GridSize; ++Y)
+            for (natural_t Y = 0; Y < GridSize; Y++)
             {
-                for (natural_t X = 0; X < GridSize; ++X)
+                for (natural_t X = 0; X < GridSize; X++)
                 {
                     const natural_t I = Y * GridSize + X;
 
                     /// Skip cells without valid thermal conductivity or heat capacity.
-                    if (RhoC[I] <= 0.0 || Lambda[I] <= 0.0)
+                    if (RhoC[I] <= SI::VolumetricHeatCapacity(0.0) ||
+                        Lambda[I] <= SI::ThermalConductivity(0.0))
                     {
                         continue;
                     }
 
-                    double DiagSum = 0.0;
-                    const double Scale = InvH2 / RhoC[I];
+                    real_t DiagSum = 0.0;
+                    const auto InvHeatCapacityPerArea = InvArea / RhoC[I];
+
+					auto LambdaHarmonicMean = [](const SI::ThermalConductivity& a, const SI::ThermalConductivity& b) -> SI::ThermalConductivity
+                        {
+                            if (a <= SI::ThermalConductivity(0.0) || b <= SI::ThermalConductivity(0.0))
+                            {
+                                return SI::ThermalConductivity(0.0);
+                            }
+                            return (2.0 * a * b) / (a + b);
+                        };
+
+					auto CalculateCouplingCoefficient = [&](const natural_t I, const natural_t J) -> real_t
+					{
+                        const SI::Reciprocal<SI::Time> Coeff =
+                            LambdaHarmonicMean(Lambda[I], Lambda[J]) * InvHeatCapacityPerArea;
+						return static_cast<real_t>(Coeff);
+					};
 
                     /// Left neighbour: (X - 1, Y), linear index I - 1.
                     if (X > 0)
                     {
                         const natural_t J = I - 1;
-                        const double LambdaIJ = HarmonicLambda(Lambda[I], Lambda[J]);
-                        const double Coeff = LambdaIJ * Scale;
-
+						const real_t Coeff = CalculateCouplingCoefficient(I, J);
                         L[SUBDIAGONAL][I] = complex_t::fromReal(Coeff);
                         DiagSum += Coeff;
                     }
@@ -248,9 +242,7 @@ namespace HotCat
                     if (X + 1 < GridSize)
                     {
                         const natural_t J = I + 1;
-                        const double LambdaIJ = HarmonicLambda(Lambda[I], Lambda[J]);
-                        const double Coeff = LambdaIJ * Scale;
-
+                        const real_t Coeff = CalculateCouplingCoefficient(I, J);
                         L[SUPERDIAGONAL][I] = complex_t::fromReal(Coeff);
                         DiagSum += Coeff;
                     }
@@ -259,9 +251,7 @@ namespace HotCat
                     if (Y > 0)
                     {
                         const natural_t J = I - GridSize;
-                        const double LambdaIJ = HarmonicLambda(Lambda[I], Lambda[J]);
-                        const double Coeff = LambdaIJ * Scale;
-
+                        const real_t Coeff = CalculateCouplingCoefficient(I, J);
                         L[LOWER_FAR][I] = complex_t::fromReal(Coeff);
                         DiagSum += Coeff;
                     }
@@ -270,11 +260,9 @@ namespace HotCat
                     if (Y + 1 < GridSize)
                     {
                         const natural_t J = I + GridSize;
-                        const double LambdaIJ = HarmonicLambda(Lambda[I], Lambda[J]);
-                        const double Coeff = LambdaIJ * Scale;
-
+                        const real_t Coeff = CalculateCouplingCoefficient(I, J);
                         L[UPPER_FAR][I] = complex_t::fromReal(Coeff);
-                        DiagSum += Coeff;
+                        DiagSum += Coeff;   
                     }
 
                     /// Apply the zero-flux Neumann boundary condition.
