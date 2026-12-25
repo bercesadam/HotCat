@@ -242,7 +242,7 @@ def render_mp4(
 
     def _update(frame_i: int):
         im.set_data(frames[frame_i])
-        title_artist.set_text(f"2D Temperature Heatmap — Step {int(frame_indices[frame_i])}")
+        title_artist.set_text(f"2D Temperature Heatmap | t = {int(frame_indices[frame_i])} ms")
         return (im, title_artist)
 
     out_file = Path(mp4_path)
@@ -261,7 +261,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--hout", required=True, help="Path to input .hout simulation output file")
     parser.add_argument("--mp4", required=True, help="Path to output .mp4 video file")
     parser.add_argument("--fps", type=int, default=20, help="Output video frame rate (default: 20)")
-    parser.add_argument("--cmap", type=str, default="inferno", help="Matplotlib colormap (default: inferno)")
+    parser.add_argument("--cmap", type=str, default="jet", help="Matplotlib colormap (default: inferno)")
     return parser.parse_args()
 
 
