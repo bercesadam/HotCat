@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import struct
 import sys
+from matplotlib.cbook import sanitize_sequence
 import numpy as np
 
 try:
@@ -19,13 +20,13 @@ except ImportError:
 MMAP_MAGIC = b"MMAP"
 MMAP_HEADER_FMT = "<4sHHd"
 MMAP_HEADER_SIZE = struct.calcsize(MMAP_HEADER_FMT)
-MMAP_CELL_FMT = "<BHB"
+MMAP_CELL_FMT = "<BHBf"   # material, temperature, flags, power [W]
 MMAP_CELL_SIZE = struct.calcsize(MMAP_CELL_FMT)
 
 HOUT_MAGIC = b"HOUT"
 HOUT_HEADER_FMT = "<4sHHd"
 HOUT_HEADER_SIZE = struct.calcsize(HOUT_HEADER_FMT)
-HOUT_STEP_FMT = "<Q"
+HOUT_STEP_FMT = "<Qd"
 HOUT_STEP_SIZE = struct.calcsize(HOUT_STEP_FMT)
 
 
@@ -64,7 +65,7 @@ def read_mmap_header_and_materials(matmap_path: str) -> tuple[int, int, float, n
                 raw = f.read(MMAP_CELL_SIZE)
                 if len(raw) < MMAP_CELL_SIZE:
                     raise ValueError("Unexpected EOF while reading .matmap cells.")
-                mid, _, _ = struct.unpack(MMAP_CELL_FMT, raw)
+                mid, _, _, _ = struct.unpack(MMAP_CELL_FMT, raw)
                 mids[r, c] = mid
     return w, h, cell_size, mids
 
@@ -166,16 +167,18 @@ def load_simulation_data(
 
         f.seek(HOUT_HEADER_SIZE, os.SEEK_SET)
         frame_indices = np.empty(num_steps, dtype=np.uint64)
+        simulation_timestamps = np.empty(num_steps, dtype=np.float64)
         frames = np.empty((num_steps, height, width), dtype=np.float64)
 
         for idx in range(num_steps):
             step_hdr = f.read(HOUT_STEP_SIZE)
-            (step_id,) = struct.unpack(HOUT_STEP_FMT, step_hdr)
+            (step_id, simulation_time) = struct.unpack(HOUT_STEP_FMT, step_hdr)
             raw_grid = f.read(step_bytes)
             frames[idx] = np.frombuffer(raw_grid, dtype="<f8").reshape((height, width))
-            frame_indices[idx] = step_id
+            frame_indices[idx] = step_id    
+            simulation_timestamps[idx] = simulation_time
 
-    return width, height, cell_size, frame_indices, frames, mat_ids
+    return width, height, cell_size, frame_indices, simulation_timestamps, frames, mat_ids
 
 
 def render_mp4(
@@ -193,7 +196,7 @@ def render_mp4(
     ini_path = get_script_materials_ini()
     material_names = load_material_names(ini_path)
 
-    width, height, cell_size, frame_indices, frames, mat_ids = load_simulation_data(
+    width, height, cell_size, frame_indices, simulation_timestamps, frames, mat_ids = load_simulation_data(
         hout_path=hout_path,
         matmap_path=matmap_path,
         material_names=material_names,
@@ -242,7 +245,7 @@ def render_mp4(
 
     def _update(frame_i: int):
         im.set_data(frames[frame_i])
-        title_artist.set_text(f"2D Temperature Heatmap | t = {int(frame_indices[frame_i])} ms")
+        title_artist.set_text(f"2D Temperature Heatmap | t = {int(simulation_timestamps[frame_i])} s")
         return (im, title_artist)
 
     out_file = Path(mp4_path)

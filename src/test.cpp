@@ -5,31 +5,34 @@
 #include "material_ini.h"
 #include "hout_writer.h"
 #include "alpha_mutator.h"
+#include "heatsource.h"
+
 #include <algorithm>
 
 int main()
 {
 	using namespace HotCat;
 
-	constexpr natural_t N = 15;
+	constexpr natural_t N = 21;
 
 	auto materials = loadMaterialsFromINI("C:\\Users\\User\\source\\repos\\bercesadam\\HotCat\\mmap_editor\\materials.ini");
-	
+
 	MaterialMapFile<N> grid;
-	if (!grid.loadMatMap("D:\\test3.matmap"))
+	if (!grid.loadMatMap("D:\\test4.matmap"))
 	{
 		std::cerr << "Error loading material map file!" << std::endl;
 		return -1;
 	}
 
-	HeatOutputWriter<N> writer("D:\\simulation.hout", grid.getCellSize());
-	if (!writer.isOpen())
+	HeatOutputWriter<N> m_Writer("D:\\simulation.hout", grid.getCellSize());
+	if (!m_Writer.isOpen())
 	{
 		std::cerr << "Error initializing output file!" << std::endl;
 		return -1;
 	}
 
 	DynamicMaterialMutator<N> Alpha(grid, materials);
+	HeatSourceProvider<N> HeatSources(grid, materials);
 
 	HeatField2D<N> Field;
 
@@ -42,18 +45,50 @@ int main()
 	CNSolver<N> Solver;
 	natural_t Frame = 0;
 
-	writer.writeStep(Frame, Field);
+	/***********************************/
+	constexpr SI::Time TimeStep = 10_ms;
+	constexpr SI::Time RenderInterval = 1_s;
+	constexpr SI::Time TotalSimulationTime = 1000_s;
 
-	five_band_matrix_t<N> Laplacian{};	
+	SI::Time Timer{};
+	SI::Time NextRenderTime = RenderInterval;
+	/***********************************/
 
-	while (Frame < 500000)
+	// Write initial state to output
+	m_Writer.writeStep(Frame, Field, Timer);
+
+	five_band_matrix_t<N> Laplacian{};
+
+	while (Timer <= TotalSimulationTime)
 	{
 		Alpha.apply(Laplacian, Field);
-		Solver.updateMatrices(Laplacian, 0.01);
-		Field = Solver(Field);
+	
+		HeatField2D<N> SourceRate{ complex_t::zero() };
+		HeatSources.addTo(Field, SourceRate);
+
+		HeatField2D<N> RhsDelta{ complex_t::zero() };
+		const complex_t DtFactor = complex_t::fromReal(static_cast<real_t>(TimeStep));
+		for (natural_t i = 0; i < N * N; ++i)
+		{
+			RhsDelta[i] = DtFactor * SourceRate[i];
+		}
 		
+		Solver.updateMatrices(Laplacian, static_cast<real_t>(TimeStep));
+		Field = Solver(Field, RhsDelta);
+
+		if (Timer >= NextRenderTime)
+		{
+			m_Writer.writeStep(Frame, Field, Timer);
+			std::cout << "Current simulation time: " << std::format("{:05.2f} s", static_cast<real_t>(Timer)) << std::endl;
+
+			NextRenderTime += RenderInterval;
+		}
+
+		Timer += TimeStep;
+
 		// Print 2d field vector to console
-		if (Frame % 50 == 0)
+		/*
+		if (Frame % 1000 == 0)
 		{
 			std::cout << "Frame: " << Frame << std::endl;
 
@@ -66,10 +101,7 @@ int main()
 				std::cout << std::endl;
 			}
 			std::cout << "--------------------------------------" << std::endl;
-
-			writer.writeStep(Frame, Field);
-		}
-		Frame++;
+		}*/
 	}
 
 	return 0;

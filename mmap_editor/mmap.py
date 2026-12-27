@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import configparser
+import math
 import os
 import struct
 import sys
@@ -9,9 +10,10 @@ from tkinter import Canvas, Frame, Label, Spinbox, filedialog, messagebox, ttk
 import numpy as np
 
 class Material:
-    __slots__ = ("id", "name", "color", "mat_class", "pressure", "lam", "density", "c")
+    __slots__ = ("id", "name", "color", "mat_class", "pressure", "lam", "density", "c", "emissivity")
     def __init__(self, mid: int, name: str, color: str, mat_class: str,
-                 pressure: float = 0.0, lam: float = 0.0, density: float = 0.0, c: float = 0.0):
+                 pressure: float = 0.0, lam: float = 0.0, density: float = 0.0, c: float = 0.0,
+                 emissivity: float = 0.0):
         self.id = mid
         self.name = name
         self.color = color
@@ -20,6 +22,7 @@ class Material:
         self.lam = lam
         self.density = density
         self.c = c
+        self.emissivity = emissivity
 
 def load_materials(ini_path: str) -> dict[int, Material]:
     cfg = configparser.ConfigParser()
@@ -34,7 +37,8 @@ def load_materials(ini_path: str) -> dict[int, Material]:
         lam = float(cfg[section].get("lambda", 0.0))
         density = float(cfg[section].get("density", 0.0))
         c = float(cfg[section].get("c", 0.0))
-        materials[mid] = Material(mid, name, color, mat_class, pressure, lam, density, c)
+        emissivity = float(cfg[section].get("emissivity", 0.0))
+        materials[mid] = Material(mid, name, color, mat_class, pressure, lam, density, c, emissivity)
     return materials
 
 class GridData:
@@ -44,11 +48,12 @@ class GridData:
         self.material_ids = np.zeros((n, n), dtype=np.uint8)
         self.temperatures = np.zeros((n, n), dtype=np.float16)
         self.heat_source = np.zeros((n, n), dtype=np.bool_)
+        self.heat_power = np.zeros((n, n), dtype=np.float32)  # W per cell
 
     MAGIC = b"MMAP"
     HEADER_FMT = "<4sHHd"
     HEADER_SIZE = struct.calcsize(HEADER_FMT)
-    CELL_FMT = "<BHB"
+    CELL_FMT = "<BHBf"        # material, temperature, flags, power [W]
     CELL_SIZE = struct.calcsize(CELL_FMT)
 
     def save(self, path: str):
@@ -59,7 +64,8 @@ class GridData:
                     mid = int(self.material_ids[r, c])
                     temp_bits = int(np.float16(self.temperatures[r, c]).view(np.uint16))
                     flags = int(self.heat_source[r, c]) & 1
-                    f.write(struct.pack(self.CELL_FMT, mid, temp_bits, flags))
+                    f.write(struct.pack(self.CELL_FMT, mid, temp_bits, flags,
+                                        float(self.heat_power[r, c])))
 
     @classmethod
     def load(cls, path: str) -> GridData:
@@ -76,10 +82,13 @@ class GridData:
             for r in range(w):
                 for c in range(w):
                     data = f.read(cls.CELL_SIZE)
-                    mid, temp_bits, flags = struct.unpack(cls.CELL_FMT, data)
+                    if len(data) < cls.CELL_SIZE:
+                        raise ValueError("File is truncated")
+                    mid, temp_bits, flags, power = struct.unpack(cls.CELL_FMT, data)
                     g.material_ids[r, c] = mid
                     g.temperatures[r, c] = np.uint16(temp_bits).view(np.float16)
                     g.heat_source[r, c] = bool(flags & 1)
+                    g.heat_power[r, c] = power
             return g
 
 class MaterialGridEditor(tk.Tk):
@@ -169,7 +178,15 @@ class MaterialGridEditor(tk.Tk):
         tk.Entry(temp_frame, textvariable=self._temp_var, width=10).pack(side=tk.LEFT, padx=4)
 
         self._hs_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(bottom_panel, text="Heat source", variable=self._hs_var).pack(anchor="w", padx=6)
+        self._hs_check = tk.Checkbutton(bottom_panel, text="Heat source (solid only)", variable=self._hs_var)
+        self._hs_check.pack(anchor="w", padx=6)
+
+        power_frame = Frame(bottom_panel)
+        power_frame.pack(fill=tk.X, padx=6, pady=2)
+        Label(power_frame, text="Heat power (W / cell):").pack(side=tk.LEFT)
+        self._power_var = tk.StringVar(value="0.0")
+        self._power_entry = tk.Entry(power_frame, textvariable=self._power_var, width=10)
+        self._power_entry.pack(side=tk.LEFT, padx=4)
 
         ttk.Separator(bottom_panel, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=2)
 
@@ -232,7 +249,16 @@ class MaterialGridEditor(tk.Tk):
         self.selected_material = mat
         self._highlight_selected()
 
+    def _update_heat_controls(self):
+        solid = self.selected_material.mat_class == "solid"
+        if not solid:
+            self._hs_var.set(False)
+        state = tk.NORMAL if solid else tk.DISABLED
+        self._hs_check.config(state=state)
+        self._power_entry.config(state=state)
+
     def _highlight_selected(self):
+        self._update_heat_controls()
         for btn in self._mat_buttons:
             btn.configure(relief=tk.RAISED, bd=1)
         idx = list(self.materials.keys()).index(self.selected_material.id)
@@ -392,18 +418,32 @@ class MaterialGridEditor(tk.Tk):
 
         mat = self.selected_material
         temp = self._temp_var.get()
-        hs = self._hs_var.get()
+        hs = self._hs_var.get() and mat.mat_class == "solid"
+
+        power = 0.0
+        if hs:
+            try:
+                power = float(self._power_var.get().replace(",", "."))
+                if not math.isfinite(power) or not 0 <= power <= np.finfo(np.float32).max:
+                    raise ValueError
+            except ValueError:
+                self._cancel_drag()
+                messagebox.showwarning("Invalid", "Heat power must be a non-negative number (W)")
+                return
 
         self.grid_data.material_ids[rmin:rmax + 1, cmin:cmax + 1] = mat.id
         self.grid_data.temperatures[rmin:rmax + 1, cmin:cmax + 1] = np.float16(temp)
         self.grid_data.heat_source[rmin:rmax + 1, cmin:cmax + 1] = hs
+        self.grid_data.heat_power[rmin:rmax + 1, cmin:cmax + 1] = power
 
+        self._cancel_drag()
+        self._refresh_canvas()
+
+    def _cancel_drag(self):
         if self._drag_rect_id:
             self.canvas.delete(self._drag_rect_id)
             self._drag_rect_id = None
         self._drag_start = None
-
-        self._refresh_canvas()
 
     def _on_hover(self, event):
         cell = self._px_to_cell(event.x, event.y)
@@ -425,10 +465,10 @@ class MaterialGridEditor(tk.Tk):
         lines = [
             f"Cell ({r}, {c})  |  [{mid}] {name}  |  {cls.capitalize()}",
             f"Pos: ({self._format_length(phys_x)}, {self._format_length(phys_y)})  |  "
-            f"T = {temp:.1f} K  |  Heat src: {'YES' if hs else 'no'}",
+            f"T = {temp:.1f} K  |  Heat src: {f'{self.grid_data.heat_power[r, c]:.4g} W' if hs else 'no'}",
         ]
         if mat:
-            lines.append(f"\u03bb = {mat.lam} W/(m\u00b7K)  |  \u03c1 = {mat.density} kg/m\u00b3  |  c = {mat.c} J/(kg\u00b7K)")
+            lines.append(f"\u03bb = {mat.lam} W/(m\u00b7K)  |  \u03c1 = {mat.density} kg/m\u00b3  |  c = {mat.c} J/(kg\u00b7K)  |  \u03b5 = {mat.emissivity}")
             if mat.mat_class == "gas":
                 lines.append(f"Pressure = {mat.pressure:.1f} Pa")
 
@@ -451,6 +491,13 @@ class MaterialGridEditor(tk.Tk):
         except Exception as e:
             messagebox.showerror("Load error", str(e))
             return
+        solid_ids = [mid for mid, m in self.materials.items() if m.mat_class == "solid"]
+        invalid = self.grid_data.heat_source & ~np.isin(self.grid_data.material_ids, solid_ids)
+        if invalid.any():
+            self.grid_data.heat_source[invalid] = False
+            self.grid_data.heat_power[invalid] = 0.0
+            messagebox.showwarning("Heat sources removed",
+                                   f"Removed {int(invalid.sum())} heat source(s) on non-solid cells.")
         self._n_var.set(self.grid_data.n)
         self._cs_var.set(str(self.grid_data.cell_size))
         self._update_size_label()

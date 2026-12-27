@@ -101,7 +101,7 @@ namespace HotCat
         }
 
         template<typename FieldType>
-        bool writeStep(natural_t frameIndex, const FieldType& field)
+        bool writeStep(natural_t frameIndex, const FieldType& field, const SI::Time& simulationTime)
         {
             if (!isOpen())
             {
@@ -117,7 +117,9 @@ namespace HotCat
             }
 
             const uint64_t stepId = static_cast<uint64_t>(frameIndex);
+			const double simTime = static_cast<double>(simulationTime);
             m_File.write(reinterpret_cast<const char*>(&stepId), sizeof(stepId));
+			m_File.write(reinterpret_cast<const char*>(&simTime), sizeof(simTime));
             m_File.write(reinterpret_cast<const char*>(m_FrameBuffer.data()),
                 static_cast<std::streamsize>(Cells * sizeof(double)));
 

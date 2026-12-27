@@ -1,4 +1,3 @@
-
 #pragma once
 #include <iostream>
 #include <fstream>
@@ -25,6 +24,7 @@ namespace HotCat
     /// - Material identifier.
     /// - Initial temperature encoded in IEEE 754 half-precision format.
     /// - Cell flags, including heat source information.
+    /// - Heat source power in watts (IEEE 754 binary32).
     ///
     /// @tparam GridSize Number of cells along each dimension of the square grid.
     ///
@@ -46,6 +46,9 @@ namespace HotCat
 
         /// @brief Indicates whether individual cells contain a heat source.
         std::array<bool, m_Cells> m_IsHeatSource{};
+
+        /// @brief Heat source power of individual cells [W].
+        std::array<double, m_Cells> m_HeatPowers{};
 
 #pragma pack(push, 1)
 
@@ -69,9 +72,6 @@ namespace HotCat
         };
 
         /// @brief Binary representation of an individual grid cell.
-        ///
-        /// Stores the material identifier, half-precision initial
-        /// temperature and additional cell flags.
         struct CellData
         {
             /// @brief Material identifier assigned to the cell.
@@ -83,22 +83,20 @@ namespace HotCat
             /// @brief Bit field containing cell-specific flags.
             /// Bit 0 indicates whether the cell contains a heat source.
             uint8_t Flags;
+
+            /// @brief Heat source power [W], IEEE 754 binary32.
+            float PowerW;
         };
 
 #pragma pack(pop)
 
+        static_assert(sizeof(Header) == 16, "Unexpected header size");
+        static_assert(sizeof(CellData) == 8, "Unexpected cell record size");
+
         /// @brief Converts an IEEE 754 binary16 value to double precision.
         ///
-        /// Decodes a 16-bit floating-point representation and converts
-        /// the resulting value to a 64-bit double-precision floating-point number.
-        ///
-        /// The binary16 input format consists of:
-        /// - Sign: 1 bit.
-        /// - Exponent: 5 bits with a bias of 15.
-        /// - Mantissa: 10 bits.
-        ///
-        /// The conversion preserves the numerical value, including
-        /// subnormal numbers, signed zero, infinity and NaN.
+        /// Preserves the numerical value, including subnormal numbers,
+        /// signed zero, infinity and NaN.
         ///
         /// @param Input IEEE 754 binary16 bit representation.
         ///
@@ -145,19 +143,14 @@ namespace HotCat
     public:
         /// @brief Loads a material map from a binary MMAP file.
         ///
-        /// Reads the file header, validates its signature and grid dimensions,
-        /// and loads the material properties and initial conditions of every cell.
-        ///
-        /// The loaded cell data includes material identifiers, initial
-        /// temperatures and heat source flags.
-        ///
-        /// The initial temperatures are converted from IEEE 754 binary16
-        /// representation to double precision during loading.
+        /// Reads the header and the material, initial temperature,
+        /// heat source flag and heat power of every cell.
         ///
         /// @param FilePath Path to the binary MMAP file.
         ///
         /// @return True if the file was successfully loaded and validated;
-        ///         false if the file cannot be opened or its header is invalid.
+        ///         false if the file cannot be opened, its header is invalid
+        ///         or it is truncated.
         ///
         /// @note The file must contain a square grid matching the compile-time
         ///       GridSize parameter.
@@ -210,92 +203,68 @@ namespace HotCat
                 m_MaterialIds[I] = Cell.MaterialId;
                 m_InitialTemperatures[I] = fp16ToDouble(Cell.TemperatureBits);
                 m_IsHeatSource[I] = (Cell.Flags & 1) != 0;
+                m_HeatPowers[I] = m_IsHeatSource[I] ? Cell.PowerW : 0.0;
             }
 
             return true;
         }
 
-        /// @brief Returns the physical size of one grid cell.
-        ///
-        /// @return Grid cell size in meters.
-        ///
+        /// @brief Returns the physical size of one grid cell [m].
         [[nodiscard]] double getCellSize() const noexcept
         {
             return m_CellSize;
         }
 
-        /// @brief Returns the material identifier at a linear grid index.
-        ///
-        /// @param Index Linear cell index using row-major storage.
-        ///
-        /// @return Material identifier assigned to the specified cell.
-        ///
+        /// @brief Returns the material identifier at a row-major linear index.
         [[nodiscard]] material_id_t getMaterialId(natural_t Index) const noexcept
         {
             return m_MaterialIds[Index];
         }
 
-        /// @brief Returns the material identifier at a two-dimensional grid coordinate.
-        ///
-        /// @param X Horizontal grid coordinate.
-        /// @param Y Vertical grid coordinate.
-        ///
-        /// @return Material identifier assigned to the specified cell.
-        ///
+        /// @brief Returns the material identifier at coordinate (X, Y).
         [[nodiscard]] material_id_t getMaterialId(
             natural_t X, natural_t Y) const noexcept
         {
             return m_MaterialIds[Y * GridSize + X];
         }
 
-        /// @brief Returns the initial temperature at a linear grid index.
-        ///
-        /// @param Index Linear cell index using row-major storage.
-        ///
-        /// @return Initial cell temperature in kelvin.
-        ///
+        /// @brief Returns the initial temperature [K] at a linear index.
         [[nodiscard]] real_t getInitialTemperature(natural_t Index) const noexcept
         {
             return m_InitialTemperatures[Index];
         }
 
-        /// @brief Returns the initial temperature at a two-dimensional grid coordinate.
-        ///
-        /// @param X Horizontal grid coordinate.
-        /// @param Y Vertical grid coordinate.
-        ///
-        /// @return Initial cell temperature in kelvin.
-        ///
+        /// @brief Returns the initial temperature [K] at coordinate (X, Y).
         [[nodiscard]] real_t getInitialTemperature(
             natural_t X, natural_t Y) const noexcept
         {
             return m_InitialTemperatures[Y * GridSize + X];
         }
 
-        /// @brief Checks whether a cell contains a heat source.
-        ///
-        /// @param Index Linear cell index using row-major storage.
-        ///
-        /// @return True if the specified cell is marked as a heat source;
-        ///         otherwise false.
-        ///
+        /// @brief Checks whether the cell at a linear index is a heat source.
         [[nodiscard]] bool isHeatSourceCell(natural_t Index) const noexcept
         {
             return m_IsHeatSource[Index];
         }
 
-        /// @brief Checks whether a cell at a two-dimensional coordinate contains a heat source.
-        ///
-        /// @param X Horizontal grid coordinate.
-        /// @param Y Vertical grid coordinate.
-        ///
-        /// @return True if the specified cell is marked as a heat source;
-        ///         otherwise false.
-        ///
+        /// @brief Checks whether the cell at (X, Y) is a heat source.
         [[nodiscard]] bool isHeatSourceCell(
             natural_t X, natural_t Y) const noexcept
         {
             return m_IsHeatSource[Y * GridSize + X];
+        }
+
+        /// @brief Returns the heat source power [W] at a linear index.
+        [[nodiscard]] real_t getHeatSourcePower(natural_t Index) const noexcept
+        {
+            return m_HeatPowers[Index];
+        }
+
+        /// @brief Returns the heat source power [W] at coordinate (X, Y).
+        [[nodiscard]] real_t getHeatSourcePower(
+            natural_t X, natural_t Y) const noexcept
+        {
+            return m_HeatPowers[Y * GridSize + X];
         }
     };
 }
