@@ -19,7 +19,10 @@ namespace HotCat
         SI::ThermalConductivity m_Lambda{ 0.0 };
         SI::Density m_Density{ 0.0 };
         SI::SpecificHeatCapacity m_C{ 0.0 };
+		SI::Dimensionless m_Emissivity{ 0.0 };
 
-        [[nodiscard]] bool isGas() const { return m_MatState == MaterialState::Gas; }
+		[[nodiscard]] bool isSolid()  const { return m_MatState == MaterialState::Solid;  }
+		[[nodiscard]] bool isLiquid() const { return m_MatState == MaterialState::Liquid; }
+        [[nodiscard]] bool isGas()    const { return m_MatState == MaterialState::Gas;    }
     };
 }
